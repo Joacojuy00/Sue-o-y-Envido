@@ -36,9 +36,11 @@ html, body {
   overflow: hidden;
   overscroll-behavior: none;
   user-select: none; -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button { touch-action: manipulation; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
@@ -364,15 +366,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .board.wide.single .zone { flex: none; flex-direction: row; width: auto; }
 
 .score-area {
-  flex-direction: row; justify-content: center; align-items: center;
-  gap: clamp(10px, 3vw, 28px);
-  width: 100%; padding: 10px 10px 12px;
+  display: grid; grid-template-columns: auto minmax(0, 5.6rem) auto;
+  grid-template-areas: "minus num plus" "sub sub sub";
+  justify-content: center; align-items: center;
+  gap: 4px clamp(6px, 3vw, 28px);
+  width: 100%; padding: 10px 10px 8px;
   background: var(--celeste-soft); border-top: 1px solid var(--line);
 }
-.score { min-width: 3.2ch; }
-.score-num { font-size: clamp(2.2rem, 8.5vw, 3.6rem); }
-.score-sub { font-weight: 600; white-space: nowrap; font-size: clamp(.68rem, 2.6vw, .8rem); }
-.round-btn { width: clamp(44px, 12.5vw, 66px); flex: none; }
+.score { display: contents; }
+.score-num { grid-area: num; justify-self: center; font-size: clamp(2.2rem, 8.5vw, 3.6rem); line-height: 1; }
+.score-sub { grid-area: sub; margin-top: 0; font-weight: 600; text-align: center; line-height: 1.2; height: 2.4em; overflow: hidden; font-size: clamp(.68rem, 2.6vw, .8rem); }
+.round-btn { grid-area: minus; width: clamp(44px, 12.5vw, 66px); }
+.round-btn.plus { grid-area: plus; }
 .team.leading .score-area { background: var(--gold-soft); border-top-color: #f0dca6; }
 
 .bottombar { padding: 8px 0; background: transparent; border-top: 0; }
@@ -395,8 +400,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 }
 
 @media (max-width: 360px) {
-  .score-area { flex-wrap: wrap; gap: 8px 12px; }
-  .score { order: -1; flex-basis: 100%; }
+  .score-area { grid-template-columns: 1fr 1fr; grid-template-areas: "num num" "sub sub" "minus plus"; gap: 4px 12px; }
+  .round-btn { justify-self: end; }
+  .round-btn.plus { justify-self: start; }
 }
 
 @media (min-width: 900px) {
@@ -411,7 +417,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   .team { border-radius: 14px; }
   .team-name { padding: 4px 10px; font-size: 1rem; }
   .board { padding: 4px; }
-  .score-area { padding: 4px 8px; gap: 12px; }
+  .score-area { grid-template-columns: auto minmax(0, 3.4rem) minmax(0, 6.5rem) auto; grid-template-areas: "minus num sub plus"; padding: 4px 8px; gap: 8px; }
+  .score-sub { height: auto; max-height: 2.4em; text-align: left; }
   .score-num { font-size: 1.9rem; }
   .round-btn { width: 40px; }
   .bottombar { padding: 4px 0; }

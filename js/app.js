@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.5.0';
+  const VERSION = '1.5.1';
   const STORE_KEY = 'sye-state-v1';
   const ROUND_GAP = 60000;
 
@@ -512,6 +512,12 @@
     </ul>`;
 
   const NEWS = `
+    <h3>v1.5.1 · Más cómodo en el celu</h3>
+    <ul>
+      <li>Ya no se hace zoom al tocar dos veces ni al pellizcar la pantalla.</li>
+      <li>Los botones de + y − quedan siempre en el mismo lugar.</li>
+      <li>Las partidas se guardan en tu dispositivo y no se borran cuando la app se actualiza.</li>
+    </ul>
     <h3>v1.5.0 · REAL</h3>
     <ul>
       <li>Conocé a <b>REAL</b>, el asistente que responde tus dudas del truco con el reglamento de la app. Está en el menú y en la pantalla de inicio.</li>
@@ -716,6 +722,9 @@
     document.addEventListener('visibilitychange', applyWakeLock);
     setInterval(renderRound, 1000);
     document.addEventListener('pointerdown', applyWakeLock, { once: true });
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
+    document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    document.addEventListener('dblclick', (e) => e.preventDefault());
   }
 
   bind();
@@ -723,6 +732,8 @@
   showStart();
   if (state.seenVersion && state.seenVersion !== VERSION) toast(`Hay novedades en la v${VERSION}`);
   if (!state.seenVersion) { state.seenVersion = VERSION; save(); }
+
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
