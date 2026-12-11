@@ -73,6 +73,7 @@
     <li><button data-action="mode"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></span><span id="modeMenuLabel">Jugar a 15</span></button></li>
     <li><button data-action="names"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span>Editar nombres</button></li>
     <li><button data-action="settings"><span class="menu-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span>Ajustes</button></li>
+    <li><button data-action="real"><span class="menu-ico real-ico">R</span>Preguntale a REAL</button></li>
     <li><button data-action="rules"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 7h6M9 10.5h4"/></svg></span>Reglamento</button></li>
     <li><button data-action="guide"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg></span>Guía rápida</button></li>
     <li><button data-action="news"><span class="menu-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></span>Novedades</button></li>
@@ -104,6 +105,10 @@
         <svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 7h6M9 10.5h4"/></svg>
         Ver las reglas del truco
       </button>
+      <button class="start-link soft" id="startReal">
+        <span class="real-ico">R</span>
+        ¿Dudas? Preguntale a REAL
+      </button>
     </div>
   </div>
 </div>
@@ -115,6 +120,21 @@
     <button class="icon-btn" id="bookTop" aria-label="Ir a los capítulos"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></button>
   </div>
   <div class="book-scroll" id="bookScroll"></div>
+</div>
+
+<div class="real" id="real" hidden>
+  <div class="book-bar">
+    <button class="icon-btn" data-close="real" aria-label="Volver al tanteador"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span class="book-bar-title">REAL · dudas del reglamento</span>
+    <button class="icon-btn" id="realClear" aria-label="Empezar de nuevo"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+  </div>
+  <div class="real-scroll" id="realScroll">
+    <div class="real-log" id="realLog" aria-live="polite"></div>
+  </div>
+  <form class="real-form" id="realForm" autocomplete="off">
+    <input id="realInput" type="text" maxlength="600" placeholder="Escribí tu duda…" aria-label="Tu pregunta para REAL" enterkeyhint="send">
+    <button class="real-send" type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+  </form>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -21,6 +21,7 @@ como **app** en el celular o la compu (PWA). Sin dependencias, sin cuentas y sin
 - Historial de jugadas con deshacer y "volver acá" a cualquier momento.
 - Aviso al entrar a las buenas, pantalla de ganador, revancha y contador de partidas.
 - Reglamento completo con palabras propias (basado en el oficial de la ASART) y calculadora de envido.
+- **REAL**: asistente con inteligencia artificial que responde dudas del truco según el reglamento de la app (necesita internet y la app publicada en Vercel).
 - Guía rápida: jerarquía de cartas, envido, truco y flor.
 - Ajustes: vibración, sonido, pantalla siempre encendida y tocar el tablero para sumar.
 - Atajos de teclado: `←` / `A` suma a la izquierda, `→` / `L` a la derecha, `Ctrl+Z` deshace.
@@ -33,6 +34,10 @@ como **app** en el celular o la compu (PWA). Sin dependencias, sin cuentas y sin
 ├── index.html             Pantalla principal
 ├── manifest.webmanifest   Datos para instalar como app
 ├── sw.js                  Service worker (uso sin internet)
+├── api/
+│   └── real.js            Función de Vercel que responde las preguntas a REAL
+├── package.json           Dependencia de la función (SDK de Anthropic)
+├── vercel.json            Configuración de la función en Vercel
 ├── css/
 │   └── styles.css         Estilos
 ├── js/
@@ -52,7 +57,20 @@ python3 -m http.server 8080
 
 Después abrí http://localhost:8080.
 
+## Publicarla en Vercel (con REAL)
+
+1. Entrá a [vercel.com](https://vercel.com), iniciá sesión con GitHub y elegí **Add New → Project**.
+2. Importá este repositorio y tocá **Deploy** (no hace falta cambiar nada).
+3. Conseguí una clave de la API de Claude en [platform.claude.com](https://platform.claude.com) → **API Keys** → **Create Key**.
+4. En Vercel, dentro del proyecto: **Settings → Environment Variables**. Agregá `ANTHROPIC_API_KEY` con la clave como valor.
+5. Volvé a publicar: **Deployments → ⋯ → Redeploy**.
+
+La clave queda guardada en Vercel y nunca llega al celular de nadie. Opcional: con la variable `REAL_MODEL` podés elegir otro modelo (por defecto `claude-opus-5-5`; `claude-haiku-5-5` sale mucho más barato).
+
 ## Publicarla con GitHub Pages
+
+En GitHub Pages anda todo menos REAL, porque ahí no corren funciones.
+
 
 1. En el repositorio, entrá a **Settings → Pages**.
 2. En **Source** elegí **Deploy from a branch**, rama `main` y carpeta `/ (root)`.

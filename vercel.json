@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/real.js": {
+      "includeFiles": "js/reglamento.js",
+      "maxDuration": 60
+    }
+  }
+}

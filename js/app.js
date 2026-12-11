@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const STORE_KEY = 'sye-state-v1';
 
   const defaults = () => ({
@@ -414,6 +414,11 @@
     </ul>`;
 
   const NEWS = `
+    <h3>v1.4.0 · REAL</h3>
+    <ul>
+      <li>Conocé a <b>REAL</b>, el asistente con inteligencia artificial que responde tus dudas del truco según el reglamento de la app. Está en el menú y en la pantalla de inicio.</li>
+      <li>Necesita internet; el anotador sigue funcionando sin conexión.</li>
+    </ul>
     <h3>v1.3.0 · más prolija</h3>
     <ul>
       <li>Cada equipo en su tarjeta, con el puntaje entre los botones − y +.</li>
@@ -477,6 +482,96 @@
   }
   function closeBook() { $('#book').hidden = true; }
 
+  const REAL_TIPS = [
+    '¿Cuándo se puede cantar envido?',
+    'Si quiero el truco, ¿puedo cantar envido igual?',
+    '¿Cuánto vale la falta envido?',
+    'Tengo 7 y 5 de copa y un 1 de oro, ¿cuánto tengo?',
+  ];
+  let realChat = [];
+  let realBusy = false;
+
+  function realFormat(text) {
+    const lines = esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
+    let html = '', list = false;
+    for (const raw of lines) {
+      const l = raw.trim();
+      const item = /^[-•*]\s+/.test(l);
+      if (item && !list) { html += '<ul>'; list = true; }
+      if (!item && list) { html += '</ul>'; list = false; }
+      if (item) html += `<li>${l.replace(/^[-•*]\s+/, '')}</li>`;
+      else if (l) html += `<p>${l}</p>`;
+    }
+    return list ? html + '</ul>' : html;
+  }
+
+  function realBubble(cls, html) {
+    const d = document.createElement('div');
+    d.className = 'real-msg ' + cls;
+    d.innerHTML = html;
+    $('#realLog').appendChild(d);
+    const sc = $('#realScroll');
+    sc.scrollTop = sc.scrollHeight;
+    return d;
+  }
+
+  function realReset() {
+    realChat = [];
+    $('#realLog').innerHTML = '';
+    const hello = realBubble('bot', `<div class="real-hello"><span class="real-ico">R</span><p>¡Buenas! Soy <b>REAL</b>. Preguntame cualquier duda del truco y te contesto según el reglamento de la app.</p></div>`);
+    const tips = document.createElement('div');
+    tips.className = 'real-tips';
+    REAL_TIPS.forEach((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'real-tip';
+      b.textContent = t;
+      b.onclick = () => realAsk(t);
+      tips.appendChild(b);
+    });
+    hello.appendChild(tips);
+  }
+
+  async function realAsk(q) {
+    q = q.trim();
+    if (!q || realBusy) return;
+    $$('.real-tips').forEach((t) => t.remove());
+    realBubble('me', esc(q));
+    $('#realInput').value = '';
+    if (!navigator.onLine) { realBubble('err', 'REAL necesita internet. El anotador sigue andando sin conexión.'); return; }
+    realChat.push({ role: 'user', content: q });
+    realBusy = true;
+    $('.real-send').disabled = true;
+    const wait = realBubble('bot wait', 'REAL está pensando <span>.</span><span>.</span><span>.</span>');
+    let msg = null, err = null;
+    try {
+      const r = await fetch('api/real', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: realChat }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.answer) msg = data.answer;
+      else if (r.status === 404 || r.status === 405 || r.status === 501) err = 'REAL funciona cuando la app está publicada en Vercel.';
+      else err = data.error || 'REAL no pudo responder. Probá de nuevo.';
+    } catch (_) {
+      err = 'No me pude conectar con REAL. Revisá la conexión y probá de nuevo.';
+    }
+    wait.remove();
+    if (msg) { realChat.push({ role: 'assistant', content: msg }); realBubble('bot', realFormat(msg)); }
+    else { realChat.pop(); realBubble('err', esc(err)); }
+    realBusy = false;
+    $('.real-send').disabled = false;
+  }
+
+  function openReal() {
+    closeDrawer(); closeSheet();
+    if (!$('#realLog').childElementCount) realReset();
+    $('#real').hidden = false;
+    if (window.matchMedia('(pointer: fine)').matches) $('#realInput').focus();
+  }
+  function closeReal() { $('#real').hidden = true; }
+
   let wakeLock = null;
   async function applyWakeLock() {
     try {
@@ -498,6 +593,9 @@
     $$('[data-start]').forEach((b) => b.onclick = () => startGame(+b.dataset.start));
     $('#startResume').onclick = hideStart;
     $('#startRules').onclick = openBook;
+    $('#startReal').onclick = openReal;
+    $('#realForm').onsubmit = (e) => { e.preventDefault(); realAsk($('#realInput').value); };
+    $('#realClear').onclick = () => { if (!realBusy) realReset(); };
     $('#menuBtn').onclick = openDrawer;
     $('#menuScrim').onclick = closeDrawer;
     $('#bookTop').onclick = () => { const b = $('#bookScroll'), i = $('.book-index', b); b.scrollTo({ top: i ? i.offsetTop - 8 : 0, behavior: 'smooth' }); };
@@ -505,7 +603,7 @@
     document.addEventListener('click', (e) => {
       const c = e.target.closest('[data-close]');
       if (!c) return;
-      if (c.dataset.close === 'drawer') closeDrawer(); else if (c.dataset.close === 'book') closeBook(); else closeSheet();
+      if (c.dataset.close === 'drawer') closeDrawer(); else if (c.dataset.close === 'book') closeBook(); else if (c.dataset.close === 'real') closeReal(); else closeSheet();
     });
     $$('[data-action]').forEach((b) => b.onclick = () => {
       const a = b.dataset.action;
@@ -516,13 +614,14 @@
         names: openNames,
         settings: openSettings,
         rules: openBook,
+        real: openReal,
         guide: () => openSheet('Guía rápida', GUIDE),
         news: () => { openSheet('Novedades', NEWS); state.seenVersion = VERSION; save(); },
       })[a]();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { closeSheet(); closeDrawer(); closeBook(); }
-      if (!$('#start').hidden || !$('#book').hidden) return;
+      if (e.key === 'Escape') { if (!$('#real').hidden) return closeReal(); closeSheet(); closeDrawer(); closeBook(); }
+      if (!$('#start').hidden || !$('#book').hidden || !$('#real').hidden) return;
       if (e.target.tagName === 'INPUT') return;
       if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
       if (e.key === 'a' || e.key === 'ArrowLeft') change(0, 1);
