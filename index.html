@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Sueño y Envido · Anotador de truco</title>
+<meta name="description" content="Anotador de truco argentino, libre y de código abierto. Funciona sin internet.">
+<meta name="theme-color" content="#2f74b0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar"><div class="topbar-in">
+    <div class="brand" aria-label="Sueño y Envido">
+      <img src="icons/logo.png" alt="" width="34" height="42">
+      <span class="brand-name">Sueño <em>y</em> Envido</span>
+    </div>
+    <div class="topbar-right">
+      <span class="pill" id="modePill">a 30</span>
+      <button class="icon-btn" id="menuBtn" aria-label="Abrir menú">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div></header>
+
+  <main class="table" id="table">
+    <section class="team" data-team="0">
+      <button class="team-name" data-edit="0"></button>
+      <div class="board" data-board="0" role="button" aria-label="Tocá para sumar un punto"></div>
+      <div class="score-area">
+        <button class="round-btn" data-delta="-1" aria-label="Restar un punto"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <div class="score"><span class="score-num">0</span><span class="score-sub"></span></div>
+        <button class="round-btn plus" data-delta="1" aria-label="Sumar un punto"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </section>
+    <section class="team" data-team="1">
+      <button class="team-name" data-edit="1"></button>
+      <div class="board" data-board="1" role="button" aria-label="Tocá para sumar un punto"></div>
+      <div class="score-area">
+        <button class="round-btn" data-delta="-1" aria-label="Restar un punto"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <div class="score"><span class="score-num">0</span><span class="score-sub"></span></div>
+        <button class="round-btn plus" data-delta="1" aria-label="Sumar un punto"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottombar"><div class="bottombar-in">
+    <button class="chip" id="undoBtn" disabled>
+      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+      Deshacer
+    </button>
+    <span class="wins" id="winsLabel">Partidas 0 – 0</span>
+    <button class="chip" id="newGameBtn">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      Nueva
+    </button>
+  </div></footer>
+</div>
+
+<div class="scrim" id="menuScrim" hidden></div>
+<nav class="drawer" id="drawer" aria-hidden="true">
+  <button class="icon-btn close" data-close="drawer" aria-label="Cerrar menú">
+    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+  <img class="drawer-logo" src="icons/logo.png" alt="Sueño y Envido">
+  <ul class="menu">
+    <li><button data-action="history"><span class="menu-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Repasar jugadas</button></li>
+    <li><button data-action="mode"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></span><span id="modeMenuLabel">Jugar a 15</span></button></li>
+    <li><button data-action="names"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span>Editar nombres</button></li>
+    <li><button data-action="settings"><span class="menu-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span>Ajustes</button></li>
+    <li><button data-action="rules"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 7h6M9 10.5h4"/></svg></span>Reglamento</button></li>
+    <li><button data-action="guide"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg></span>Guía rápida</button></li>
+    <li><button data-action="news"><span class="menu-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></span>Novedades</button></li>
+  </ul>
+  <p class="drawer-foot">Libre y de código abierto · <span id="versionLabel"></span></p>
+</nav>
+
+<div class="sheet-scrim" id="sheetScrim" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <h2 id="sheetTitle"></h2>
+      <button class="icon-btn" data-close="sheet" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="start" id="start" hidden>
+  <div class="start-inner">
+    <img class="start-logo" src="icons/logo.png" alt="Sueño y Envido · Anotador de truco" width="492" height="625">
+    <h1>¿A cuánto jugamos?</h1>
+    <div class="start-modes">
+      <button class="mode-btn" data-start="30"><b>30</b><span>Malas y buenas</span><small>El chico completo</small></button>
+      <button class="mode-btn gold" data-start="15"><b>15</b><span>Partida corta</span><small>Para una rápida</small></button>
+    </div>
+    <div class="start-links">
+      <button class="start-link soft" id="startResume" hidden></button>
+      <button class="start-link" id="startRules">
+        <svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 7h6M9 10.5h4"/></svg>
+        Ver las reglas del truco
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="book" id="book" hidden>
+  <div class="book-bar">
+    <button class="icon-btn" data-close="book" aria-label="Volver al tanteador"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span class="book-bar-title">Reglamento del truco</span>
+    <button class="icon-btn" id="bookTop" aria-label="Ir a los capítulos"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></button>
+  </div>
+  <div class="book-scroll" id="bookScroll"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/reglamento.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

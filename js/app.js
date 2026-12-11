@@ -1,0 +1,546 @@
+(() => {
+  'use strict';
+
+  const VERSION = '1.3.0';
+  const STORE_KEY = 'sye-state-v1';
+
+  const defaults = () => ({
+    names: ['Nosotros', 'Ellos'],
+    target: 30,
+    score: [0, 0],
+    history: [],
+    wins: [0, 0],
+    finished: null,
+    settings: { vibrate: true, sound: false, awake: true, tapBoard: true },
+    seenVersion: null,
+  });
+
+  let state = load();
+  let lastPulse = null;
+
+  function load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (raw) return Object.assign(defaults(), raw, { settings: Object.assign(defaults().settings, raw.settings) });
+    } catch (_) {}
+    return defaults();
+  }
+  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {} }
+
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const half = () => state.target / 2;
+
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  function buzz(ms = 15) { if (state.settings.vibrate && navigator.vibrate) navigator.vibrate(ms); }
+
+  let audioCtx;
+  function click(up = true) {
+    if (!state.settings.sound) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = up ? 660 : 330;
+      g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.13);
+    } catch (_) {}
+  }
+
+  const STICKS = [
+    [20, 12, 80, 12],
+    [88, 20, 88, 80],
+    [80, 88, 20, 88],
+    [12, 80, 12, 20],
+    [26, 74, 74, 26],
+  ];
+
+  function stickSVG([x1, y1, x2, y2], isNew) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const bx = x2 - ux * 4, by = y2 - uy * 4;
+    return `<g class="stick${isNew ? ' new' : ''}">
+      <line class="stick-edge" x1="${x1 + 0.8}" y1="${y1 + 0.8}" x2="${bx + 0.8}" y2="${by + 0.8}"/>
+      <line class="stick-body" x1="${x1}" y1="${y1}" x2="${bx}" y2="${by}"/>
+      <ellipse class="stick-head" cx="${x2}" cy="${y2}" rx="6" ry="5.2"
+        transform="rotate(${Math.atan2(uy, ux) * 180 / Math.PI} ${x2} ${y2})"/>
+    </g>`;
+  }
+
+  function groupSVG(n, newIdx) {
+    let out = '<svg class="grp" viewBox="0 0 100 100" aria-hidden="true">';
+    STICKS.forEach(([x1, y1, x2, y2]) => { out += `<line class="slot" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; });
+    for (let i = 0; i < n; i++) out += stickSVG(STICKS[i], i === newIdx);
+    return out + '</svg>';
+  }
+
+  function renderBoard(team) {
+    const board = $(`[data-board="${team}"]`);
+    const s = state.score[team];
+    const pulse = lastPulse && lastPulse.team === team ? lastPulse.index : -1;
+    const sections = state.target === 30 ? [['malas', 0], ['buenas', 15]] : [[null, 0]];
+    let html = '';
+    for (const [label, base] of sections) {
+      html += '<div class="zone">';
+      if (label) {
+        const on = label === 'malas' ? s <= 15 : s > 15;
+        html += `<div class="zone-label ${label}${on ? ' on' : ''}">${label === 'malas' ? 'Malas' : 'Buenas'}</div>`;
+      }
+      for (let g = 0; g < 3; g++) {
+        const start = base + g * 5;
+        const n = Math.max(0, Math.min(5, s - start));
+        const newIdx = pulse >= start && pulse < start + 5 ? pulse - start : -1;
+        html += groupSVG(n, newIdx);
+      }
+      html += '</div>';
+    }
+    if (s === 0 && state.settings.tapBoard) html += '<div class="hint">Tocá acá para sumar</div>';
+    board.innerHTML = html;
+  }
+
+  function sizeBoards() {
+    const boards = $$('.board');
+    if (!boards.length) return;
+    const H = boards[0].clientHeight - 16, W = boards[0].clientWidth - 8;
+    const is30 = state.target === 30;
+    const gap = Math.max(4, Math.min(12, H / 55));
+    const labelH = 24;
+    const hint = state.score.some((x) => x === 0) && state.settings.tapBoard ? 20 : 0;
+    const MAX = 150;
+    let sqStack, sqWide;
+    if (is30) {
+      sqStack = Math.min((H - hint - 2 * labelH - 8 * gap) / 6, W * 0.6, MAX);
+      sqWide = Math.min((H - hint - labelH - 4 * gap) / 3, (W - 3 * gap) / 3.4, MAX);
+    } else {
+      sqStack = Math.min((H - hint - 3 * gap) / 3, W * 0.6, MAX);
+      sqWide = Math.min(H - hint - 2 * gap, (W - 4 * gap) / 3.2, MAX);
+    }
+    const wide = sqWide > sqStack * 1.15;
+    boards.forEach((el) => { el.classList.toggle('wide', wide); el.classList.toggle('single', !is30); });
+    const sq = Math.max(28, wide ? sqWide : sqStack);
+    document.documentElement.style.setProperty('--sq', `${Math.floor(sq)}px`);
+    document.documentElement.style.setProperty('--gap', `${gap}px`);
+  }
+
+  function scoreSub(s) {
+    if (state.target !== 30) return `de ${state.target}`;
+    if (s < 15) return `${s} ${s === 1 ? 'mala' : 'malas'}`;
+    if (s === 15) return '15 malas: una más y entra';
+    const b = s - 15;
+    return `${b} ${b === 1 ? 'buena' : 'buenas'}`;
+  }
+
+  function render() {
+    [0, 1].forEach((t) => {
+      const sec = $(`.team[data-team="${t}"]`);
+      $('.team-name', sec).textContent = state.names[t];
+      $('.score-num', sec).textContent = state.score[t];
+      $('.score-sub', sec).textContent = scoreSub(state.score[t]);
+      sec.classList.toggle('leading', state.score[t] > state.score[1 - t]);
+      renderBoard(t);
+    });
+    $('#modePill').textContent = `a ${state.target}`;
+    $('#modeMenuLabel').textContent = state.target === 30 ? 'Jugar a 15' : 'Jugar a 30';
+    $('#undoBtn').disabled = state.history.length === 0;
+    $('#winsLabel').textContent = `Partidas ${state.wins[0]} – ${state.wins[1]}`;
+    $('#versionLabel').textContent = `v${VERSION}`;
+    sizeBoards();
+  }
+
+  function change(team, delta) {
+    const before = state.score[team];
+    const after = Math.max(0, Math.min(state.target, before + delta));
+    if (after === before) {
+      if (delta > 0 && state.finished !== null) openWinner();
+      return;
+    }
+    state.score[team] = after;
+    state.history.push({ t: team, d: after - before, at: Date.now(), s: [...state.score] });
+    lastPulse = delta > 0 ? { team, index: after - 1 } : null;
+    buzz(delta > 0 ? 15 : [10, 40, 10]);
+    click(delta > 0);
+    bumpScore(team);
+    if (state.target === 30 && before < 16 && after >= 16) toast(`¡${state.names[team]} entró a las buenas!`);
+    checkWinner();
+    save();
+    render();
+    lastPulse = null;
+  }
+
+  function bumpScore(team) {
+    const el = $(`.team[data-team="${team}"] .score-num`);
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
+
+  function checkWinner() {
+    const w = state.score.findIndex((s) => s >= state.target);
+    if (w !== -1 && state.finished === null) {
+      state.finished = w;
+      state.wins[w]++;
+      buzz([30, 60, 30, 60, 80]);
+      setTimeout(openWinner, 350);
+    } else if (w === -1 && state.finished !== null) {
+      state.wins[state.finished] = Math.max(0, state.wins[state.finished] - 1);
+      state.finished = null;
+    }
+  }
+
+  function setScoreFromHistory() {
+    const last = state.history[state.history.length - 1];
+    state.score = last ? [...last.s] : [0, 0];
+    checkWinner();
+  }
+
+  function undo() {
+    if (!state.history.length) return;
+    const e = state.history.pop();
+    setScoreFromHistory();
+    buzz([10, 40, 10]);
+    toast(`Deshecho: ${e.d > 0 ? '+' : ''}${e.d} a ${state.names[e.t]}`);
+    save(); render();
+  }
+
+  function goTo(index) {
+    state.history = state.history.slice(0, index + 1);
+    setScoreFromHistory();
+    save(); render();
+  }
+
+  function newGame(skipConfirm) {
+    if (!skipConfirm && state.finished === null && state.history.length && !confirmSheet()) return;
+    state.score = [0, 0];
+    state.history = [];
+    state.finished = null;
+    save(); render(); closeSheet();
+    toast('Nueva partida. ¡Suerte!');
+  }
+
+  function confirmSheet() {
+    openSheet('¿Empezar otra partida?', `
+      <p>La partida actual va ${state.score[0]} a ${state.score[1]} y se va a perder.</p>
+      <div class="btn-row">
+        <button class="btn" data-close="sheet">Seguir jugando</button>
+        <button class="btn danger" id="confirmNew">Empezar de cero</button>
+      </div>`);
+    $('#confirmNew').onclick = () => newGame(true);
+    return false;
+  }
+
+  function setTarget(t) {
+    if (t === state.target) return;
+    const go = () => {
+      state.target = t;
+      state.score = state.score.map((s) => Math.min(s, t));
+      state.history = [];
+      state.finished = null;
+      save(); render(); closeSheet(); closeDrawer();
+      toast(`Ahora se juega a ${t}`);
+    };
+    if (state.history.length) {
+      openSheet(`¿Jugar a ${t}?`, `
+        <p>Cambiar de modo reinicia la partida en curso (${state.score[0]} a ${state.score[1]}).</p>
+        <div class="btn-row">
+          <button class="btn" data-close="sheet">Cancelar</button>
+          <button class="btn primary" id="confirmMode">Jugar a ${t}</button>
+        </div>`);
+      $('#confirmMode').onclick = go;
+    } else go();
+  }
+
+  function openDrawer() { $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false'); $('#menuScrim').hidden = false; }
+  function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); $('#menuScrim').hidden = true; }
+
+  function openSheet(title, html) {
+    $('#sheetTitle').textContent = title;
+    $('#sheetBody').innerHTML = html;
+    $('#sheetScrim').hidden = false;
+  }
+  function closeSheet() { $('#sheetScrim').hidden = true; $('#sheetBody').innerHTML = ''; }
+
+  function fmtTime(ms) { return new Date(ms).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+
+  function openHistory() {
+    const h = state.history;
+    let html = '';
+    if (!h.length) {
+      html = '<p class="hist-empty">Todavía no hay jugadas en esta partida.</p>';
+    } else {
+      html += '<p>Tocá <b>Volver acá</b> para dejar el tanteador como estaba en esa jugada.</p><ul class="hist">';
+      for (let i = h.length - 1; i >= 0; i--) {
+        const e = h[i];
+        html += `<li class="${i === h.length - 1 ? 'now' : ''}">
+          <span class="delta ${e.d > 0 ? 'pos' : 'neg'}">${e.d > 0 ? '+' : ''}${e.d}</span>
+          <span><span class="who">${esc(state.names[e.t])}</span><br>
+            <span class="meta">#${i + 1} · ${fmtTime(e.at)} · quedó ${e.s[0]} a ${e.s[1]}</span></span>
+          <button class="goto" data-goto="${i}" ${i === h.length - 1 ? 'disabled' : ''}>Volver acá</button>
+        </li>`;
+      }
+      html += `<li><span class="delta">·</span><span><span class="who">Inicio</span><br><span class="meta">0 a 0</span></span>
+        <button class="goto" data-goto="-1">Volver acá</button></li></ul>
+        <div class="btn-row"><button class="btn primary" id="histUndo">Deshacer la última</button></div>`;
+    }
+    openSheet('Repasar jugadas', html);
+    $$('[data-goto]').forEach((b) => b.onclick = () => { goTo(+b.dataset.goto); openHistory(); toast('Tanteador corregido'); });
+    const u = $('#histUndo'); if (u) u.onclick = () => { undo(); openHistory(); };
+  }
+
+  function openNames() {
+    openSheet('Editar nombres', `
+      <form id="namesForm">
+        <div class="field"><label for="n0">Equipo de la izquierda</label><input id="n0" maxlength="18" value="${esc(state.names[0])}" autocomplete="off"></div>
+        <div class="field"><label for="n1">Equipo de la derecha</label><input id="n1" maxlength="18" value="${esc(state.names[1])}" autocomplete="off"></div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="namesReset">Nosotros / Ellos</button>
+          <button type="submit" class="btn primary">Guardar</button>
+        </div>
+      </form>`);
+    $('#namesReset').onclick = () => { $('#n0').value = 'Nosotros'; $('#n1').value = 'Ellos'; };
+    $('#namesForm').onsubmit = (ev) => {
+      ev.preventDefault();
+      state.names = [$('#n0').value.trim() || 'Nosotros', $('#n1').value.trim() || 'Ellos'];
+      save(); render(); closeSheet();
+    };
+    setTimeout(() => $('#n0').select(), 50);
+  }
+
+  function openSettings() {
+    const row = (key, title, sub) => `
+      <div class="toggle-row"><span>${title}<small>${sub}</small></span>
+        <label class="switch"><input type="checkbox" data-set="${key}" ${state.settings[key] ? 'checked' : ''}><span></span></label></div>`;
+    openSheet('Ajustes', `
+      ${row('tapBoard', 'Tocar los fósforos suma', 'Tocá cualquier parte del tablero para sumar un punto.')}
+      ${row('vibrate', 'Vibrar', 'Una vibración corta en cada punto (si el celular lo permite).')}
+      ${row('sound', 'Sonido', 'Un clic suave al sumar o restar.')}
+      ${row('awake', 'Pantalla siempre encendida', 'Evita que se apague mientras juegan.')}
+      <div class="btn-row"><button class="btn danger" id="resetWins">Reiniciar contador de partidas</button></div>`);
+    $$('[data-set]').forEach((i) => i.onchange = () => {
+      state.settings[i.dataset.set] = i.checked; save(); render(); applyWakeLock();
+    });
+    $('#resetWins').onclick = () => { state.wins = [0, 0]; save(); render(); toast('Contador de partidas en cero'); };
+  }
+
+  function openWinner() {
+    const w = state.finished;
+    if (w === null) return;
+    openSheet('¡Partida terminada!', `
+      <div class="winner">
+        <img src="icons/logo.png" alt="">
+        <div class="big">Ganó ${esc(state.names[w])}</div>
+        <div class="final">${esc(state.names[0])} ${state.score[0]} – ${state.score[1]} ${esc(state.names[1])}</div>
+        <p>Serie: ${state.wins[0]} a ${state.wins[1]}</p>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="winUndo">Deshacer último punto</button>
+        <button class="btn primary" id="winNew">Revancha</button>
+      </div>`);
+    $('#winUndo').onclick = () => { undo(); closeSheet(); };
+    $('#winNew').onclick = () => newGame(true);
+  }
+
+  const GUIDE = `
+    <p>Resumen para tener a mano en la mesa. Cada grupo puede tener sus reglas de la casa: pónganse de acuerdo antes de arrancar.</p>
+    <h3>Cómo se anota</h3>
+    <ul>
+      <li>Se juega a <b>30</b> (15 malas y 15 buenas) o a <b>15</b>.</li>
+      <li>Los puntos se marcan con fósforos: cada cuadrado con su diagonal son 5.</li>
+      <li>Gana el primero que llega al total.</li>
+    </ul>
+    <h3>Jerarquía de cartas (de mayor a menor)</h3>
+    <table>
+      <tr><td>1 de espada (ancho de espada)</td><td>1º</td></tr>
+      <tr><td>1 de basto (ancho de basto)</td><td>2º</td></tr>
+      <tr><td>7 de espada</td><td>3º</td></tr>
+      <tr><td>7 de oro</td><td>4º</td></tr>
+      <tr><td>Los 3</td><td>5º</td></tr>
+      <tr><td>Los 2</td><td>6º</td></tr>
+      <tr><td>1 de copa y 1 de oro (anchos falsos)</td><td>7º</td></tr>
+      <tr><td>Los 12</td><td>8º</td></tr>
+      <tr><td>Los 11</td><td>9º</td></tr>
+      <tr><td>Los 10</td><td>10º</td></tr>
+      <tr><td>7 de copa y 7 de basto (sietes falsos)</td><td>11º</td></tr>
+      <tr><td>Los 6</td><td>12º</td></tr>
+      <tr><td>Los 5</td><td>13º</td></tr>
+      <tr><td>Los 4</td><td>14º</td></tr>
+    </table>
+    <h3>Envido</h3>
+    <ul>
+      <li>Dos cartas del mismo palo: 20 + la suma de las dos. Las figuras (10, 11, 12) valen 0.</li>
+      <li>Sin dos del mismo palo: vale la carta más alta (las figuras valen 0).</li>
+      <li>Se canta en la primera mano, antes de jugar la carta.</li>
+    </ul>
+    <table>
+      <tr><td>Envido</td><td>2</td></tr>
+      <tr><td>Real envido</td><td>3</td></tr>
+      <tr><td>Envido + envido</td><td>4</td></tr>
+      <tr><td>Envido + real envido</td><td>5</td></tr>
+      <tr><td>Envido + envido + real envido</td><td>7</td></tr>
+      <tr><td>Falta envido</td><td>ver abajo*</td></tr>
+      <tr><td>No quiero</td><td>1 o lo último que se quiso</td></tr>
+    </table>
+    <p>* Si los dos están en malas, la falta envido gana el chico. Si alguno está en buenas, vale lo que le falta al que va ganando para llegar a 30.</p>
+    <p>El detalle completo está en <b>Reglamento</b>, en el menú.</p>
+    <h3>Truco</h3>
+    <table>
+      <tr><td>Truco</td><td>2</td></tr>
+      <tr><td>Retruco</td><td>3</td></tr>
+      <tr><td>Vale cuatro</td><td>4</td></tr>
+      <tr><td>Truco no querido</td><td>1</td></tr>
+      <tr><td>Retruco no querido</td><td>2</td></tr>
+      <tr><td>Vale cuatro no querido</td><td>3</td></tr>
+      <tr><td>Mano sin cantos</td><td>1</td></tr>
+    </table>
+    <h3>Irse al mazo</h3>
+    <ul><li>Si todavía se podía cantar envido, el rival suma 2. Si no, suma 1.</li></ul>
+    <h3>Flor (si se juega con flor)</h3>
+    <ul>
+      <li>Tres cartas del mismo palo: <b>3 puntos</b>.</li>
+      <li>Contraflor y contraflor al resto: según lo que se arregle en la mesa.</li>
+    </ul>
+    <h3>Quién gana la mano</h3>
+    <ul>
+      <li>Se juegan hasta tres vueltas; gana quien gana dos.</li>
+      <li>Si se empata (parda) una vuelta, gana quien ganó la otra; si se empata la primera, define la segunda.</li>
+      <li>Si todo queda parejo, gana el que es mano.</li>
+    </ul>`;
+
+  const NEWS = `
+    <h3>v1.3.0 · más prolija</h3>
+    <ul>
+      <li>Cada equipo en su tarjeta, con el puntaje entre los botones − y +.</li>
+      <li>Fósforos más grandes y mejor acomodados en celular (parado o acostado) y en compu.</li>
+    </ul>
+    <h3>v1.2.0 · nueva cara</h3>
+    <ul>
+      <li>Logo propio y colores celeste, blanco y oro.</li>
+      <li>Pantalla de inicio: elegís si se juega a 30 o a 15, seguís la partida que quedó o abrís las reglas.</li>
+      <li>El botón <b>Nueva</b> vuelve a la pantalla de inicio.</li>
+    </ul>
+    <h3>v1.1.0 · reglamento</h3>
+    <ul>
+      <li>Nueva sección <b>Reglamento</b> en el menú, con las reglas de competencia contadas en criollo.</li>
+      <li>Calculadora de envido: elegís tus tres cartas y te dice cuánto tenés.</li>
+      <li>Ahora se entra en buenas con el punto 16, como marca el reglamento.</li>
+    </ul>
+    <h3>v1.0.0 · primera versión</h3>
+    <ul>
+      <li>Tanteador para dos equipos con fósforos que se dibujan al tocar.</li>
+      <li>Malas y buenas jugando a 30, o partida corta a 15.</li>
+      <li>Repasar jugadas: historial completo, deshacer y volver a cualquier momento.</li>
+      <li>Nombres editables y contador de partidas ganadas.</li>
+      <li>Guía rápida del truco.</li>
+      <li>Vibración, sonido opcional y pantalla siempre encendida.</li>
+      <li>Se instala como app y funciona sin internet.</li>
+    </ul>
+    <p>Hecho con cariño y de código abierto (licencia MIT).</p>`;
+
+  function showStart() {
+    const r = $('#startResume');
+    const inGame = state.history.length > 0 && state.finished === null;
+    r.hidden = !inGame;
+    if (inGame) r.textContent = `Seguir la partida: ${state.names[0]} ${state.score[0]} – ${state.score[1]} ${state.names[1]} (a ${state.target})`;
+    closeDrawer(); closeSheet();
+    $('#start').hidden = false;
+  }
+  function hideStart() { $('#start').hidden = true; }
+  function startGame(t) {
+    state.target = t;
+    state.score = [0, 0];
+    state.history = [];
+    state.finished = null;
+    save(); hideStart(); render();
+    toast(t === 30 ? 'A 30: malas y buenas. ¡Suerte!' : 'A 15. ¡Suerte!');
+  }
+
+  function openBook() {
+    const body = $('#bookScroll');
+    if (!body.dataset.ready && window.SYE_REGLAMENTO) {
+      body.innerHTML = window.SYE_REGLAMENTO.html;
+      window.SYE_REGLAMENTO.mount(body);
+      body.dataset.ready = '1';
+      $$('[data-jump]', body).forEach((a) => a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const t = $('#rg-' + a.dataset.jump, body);
+        if (t) body.scrollTo({ top: t.offsetTop - 8, behavior: 'smooth' });
+      }));
+    }
+    $('#book').hidden = false;
+  }
+  function closeBook() { $('#book').hidden = true; }
+
+  let wakeLock = null;
+  async function applyWakeLock() {
+    try {
+      if (state.settings.awake && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+        if (!wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => { wakeLock = null; }; }
+      } else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch (_) { wakeLock = null; }
+  }
+
+  function bind() {
+    $$('.team').forEach((sec) => {
+      const t = +sec.dataset.team;
+      $$('[data-delta]', sec).forEach((b) => b.addEventListener('click', () => change(t, +b.dataset.delta)));
+      $('.board', sec).addEventListener('click', () => { if (state.settings.tapBoard) change(t, 1); });
+      $('.team-name', sec).addEventListener('click', openNames);
+    });
+    $('#undoBtn').onclick = undo;
+    $('#newGameBtn').onclick = showStart;
+    $$('[data-start]').forEach((b) => b.onclick = () => startGame(+b.dataset.start));
+    $('#startResume').onclick = hideStart;
+    $('#startRules').onclick = openBook;
+    $('#menuBtn').onclick = openDrawer;
+    $('#menuScrim').onclick = closeDrawer;
+    $('#bookTop').onclick = () => { const b = $('#bookScroll'), i = $('.book-index', b); b.scrollTo({ top: i ? i.offsetTop - 8 : 0, behavior: 'smooth' }); };
+    $('#sheetScrim').addEventListener('click', (e) => { if (e.target.id === 'sheetScrim') closeSheet(); });
+    document.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-close]');
+      if (!c) return;
+      if (c.dataset.close === 'drawer') closeDrawer(); else if (c.dataset.close === 'book') closeBook(); else closeSheet();
+    });
+    $$('[data-action]').forEach((b) => b.onclick = () => {
+      const a = b.dataset.action;
+      if (a === 'mode') return setTarget(state.target === 30 ? 15 : 30);
+      closeDrawer();
+      ({
+        history: openHistory,
+        names: openNames,
+        settings: openSettings,
+        rules: openBook,
+        guide: () => openSheet('Guía rápida', GUIDE),
+        news: () => { openSheet('Novedades', NEWS); state.seenVersion = VERSION; save(); },
+      })[a]();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closeSheet(); closeDrawer(); closeBook(); }
+      if (!$('#start').hidden || !$('#book').hidden) return;
+      if (e.target.tagName === 'INPUT') return;
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+      if (e.key === 'a' || e.key === 'ArrowLeft') change(0, 1);
+      if (e.key === 'l' || e.key === 'ArrowRight') change(1, 1);
+    });
+    window.addEventListener('resize', sizeBoards);
+    if ('ResizeObserver' in window) { const boardObserver = new ResizeObserver(() => sizeBoards()); boardObserver.observe($('#table')); }
+    document.addEventListener('visibilitychange', applyWakeLock);
+    document.addEventListener('pointerdown', applyWakeLock, { once: true });
+  }
+
+  bind();
+  render();
+  showStart();
+  if (state.seenVersion && state.seenVersion !== VERSION) toast(`Hay novedades en la v${VERSION}`);
+  if (!state.seenVersion) { state.seenVersion = VERSION; save(); }
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
