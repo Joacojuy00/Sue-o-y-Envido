@@ -514,8 +514,8 @@
   const NEWS = `
     <h3>v1.5.0 · REAL</h3>
     <ul>
-      <li>Conocé a <b>REAL</b>, el asistente con inteligencia artificial que responde tus dudas del truco según el reglamento de la app. Está en el menú y en la pantalla de inicio.</li>
-      <li>Necesita internet; el anotador sigue funcionando sin conexión.</li>
+      <li>Conocé a <b>REAL</b>, el asistente que responde tus dudas del truco con el reglamento de la app. Está en el menú y en la pantalla de inicio.</li>
+      <li>También calcula el envido si le decís tus cartas. Es gratis y anda sin internet.</li>
     </ul>
     <h3>v1.4.0 · VAR</h3>
     <ul>
@@ -586,29 +586,20 @@
     $('#book').hidden = false;
   }
   function closeBook() { $('#book').hidden = true; }
+  function openBookAt(ch) {
+    closeReal();
+    openBook();
+    const body = $('#bookScroll'), t = $('#rg-' + ch, body);
+    if (t) body.scrollTo({ top: t.offsetTop - 8 });
+  }
 
   const REAL_TIPS = [
     '¿Cuándo se puede cantar envido?',
-    'Si quiero el truco, ¿puedo cantar envido igual?',
     '¿Cuánto vale la falta envido?',
-    'Tengo 7 y 5 de copa y un 1 de oro, ¿cuánto tengo?',
+    '¿Qué carta mata a cuál?',
+    'Tengo 7 y 5 de copa y 1 de oro, ¿cuánto tengo?',
   ];
-  let realChat = [];
-  let realBusy = false;
-
-  function realFormat(text) {
-    const lines = esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
-    let html = '', list = false;
-    for (const raw of lines) {
-      const l = raw.trim();
-      const item = /^[-•*]\s+/.test(l);
-      if (item && !list) { html += '<ul>'; list = true; }
-      if (!item && list) { html += '</ul>'; list = false; }
-      if (item) html += `<li>${l.replace(/^[-•*]\s+/, '')}</li>`;
-      else if (l) html += `<p>${l}</p>`;
-    }
-    return list ? html + '</ul>' : html;
-  }
+  const REAL_MISS = 'No encontré eso en el reglamento. Probá con otras palabras, por ejemplo “cuánto vale el retruco” o “qué pasa si empatamos la primera”. Si es algo que el reglamento no cubre, lo mejor es arreglarlo en la mesa antes de empezar.';
 
   function realBubble(cls, html) {
     const d = document.createElement('div');
@@ -621,9 +612,8 @@
   }
 
   function realReset() {
-    realChat = [];
     $('#realLog').innerHTML = '';
-    const hello = realBubble('bot', `<div class="real-hello"><span class="real-ico">R</span><p>¡Buenas! Soy <b>REAL</b>. Preguntame cualquier duda del truco y te contesto según el reglamento de la app.</p></div>`);
+    const hello = realBubble('bot', `<div class="real-hello"><span class="real-ico">R</span><p>¡Buenas! Soy <b>REAL</b>. Preguntame cualquier duda del truco y te contesto con el reglamento de la app. También te calculo el envido si me decís tus cartas.</p></div>`);
     const tips = document.createElement('div');
     tips.className = 'real-tips';
     REAL_TIPS.forEach((t) => {
@@ -637,36 +627,23 @@
     hello.appendChild(tips);
   }
 
-  async function realAsk(q) {
+  function realAsk(q) {
     q = q.trim();
-    if (!q || realBusy) return;
+    if (!q) return;
     $$('.real-tips').forEach((t) => t.remove());
     realBubble('me', esc(q));
     $('#realInput').value = '';
-    if (!navigator.onLine) { realBubble('err', 'REAL necesita internet. El anotador sigue andando sin conexión.'); return; }
-    realChat.push({ role: 'user', content: q });
-    realBusy = true;
-    $('.real-send').disabled = true;
-    const wait = realBubble('bot wait', 'REAL está pensando <span>.</span><span>.</span><span>.</span>');
-    let msg = null, err = null;
-    try {
-      const r = await fetch('api/real', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: realChat }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (r.ok && data.answer) msg = data.answer;
-      else if (r.status === 404 || r.status === 405 || r.status === 501) err = 'REAL funciona cuando la app está publicada en Vercel.';
-      else err = data.error || 'REAL no pudo responder. Probá de nuevo.';
-    } catch (_) {
-      err = 'No me pude conectar con REAL. Revisá la conexión y probá de nuevo.';
+    const r = window.SYE_REAL && window.SYE_REAL.ask(q);
+    if (!r) { realBubble('bot', `<p>${REAL_MISS}</p>`); return; }
+    const d = realBubble('bot', r.html);
+    if (r.ch && r.title) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'real-src';
+      b.textContent = `Ver en el reglamento: ${r.title}`;
+      b.onclick = () => openBookAt(r.ch);
+      d.appendChild(b);
     }
-    wait.remove();
-    if (msg) { realChat.push({ role: 'assistant', content: msg }); realBubble('bot', realFormat(msg)); }
-    else { realChat.pop(); realBubble('err', esc(err)); }
-    realBusy = false;
-    $('.real-send').disabled = false;
   }
 
   function openReal() {
@@ -701,7 +678,7 @@
     $('#startRules').onclick = openBook;
     $('#startReal').onclick = openReal;
     $('#realForm').onsubmit = (e) => { e.preventDefault(); realAsk($('#realInput').value); };
-    $('#realClear').onclick = () => { if (!realBusy) realReset(); };
+    $('#realClear').onclick = realReset;
     $('#menuBtn').onclick = openDrawer;
     $('#menuScrim').onclick = closeDrawer;
     $('#bookTop').onclick = () => { const b = $('#bookScroll'), i = $('.book-index', b); b.scrollTo({ top: i ? i.offsetTop - 8 : 0, behavior: 'smooth' }); };

@@ -394,5 +394,5 @@
     update();
   }
 
-  window.SYE_REGLAMENTO = { html: HTML, mount: mountCalc, chapters: CHAPTERS };
+  window.SYE_REGLAMENTO = { html: HTML, mount: mountCalc, chapters: CHAPTERS, envido };
 })();
