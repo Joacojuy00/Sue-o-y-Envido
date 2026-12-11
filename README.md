@@ -19,6 +19,7 @@ como **app** en el celular o la compu (PWA). Sin dependencias, sin cuentas y sin
 - Partida a 30 (15 malas + 15 buenas) o a 15, elegida en la pantalla de inicio.
 - Botones + y −, o tocar el tablero para sumar.
 - Historial de jugadas con deshacer y "volver acá" a cualquier momento.
+- VAR: la partida se separa sola en rondas (cada una se cierra 1 minuto después de la última anotación) y se puede repasar cada ronda con su duración, sus puntos y sus anotaciones.
 - Aviso al entrar a las buenas, pantalla de ganador, revancha y contador de partidas.
 - Reglamento completo con palabras propias (basado en el oficial de la ASART) y calculadora de envido.
 - Guía rápida: jerarquía de cartas, envido, truco y flor.

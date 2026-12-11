@@ -54,7 +54,10 @@
       <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
       Deshacer
     </button>
-    <span class="wins" id="winsLabel">Partidas 0 – 0</span>
+    <button class="wins" id="varBtn" aria-label="Abrir el VAR de rondas">
+      <span class="var-line" id="roundLabel">Ronda 1</span>
+      <span id="winsLabel">Partidas 0 – 0</span>
+    </button>
     <button class="chip" id="newGameBtn">
       <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
       Nueva
@@ -70,6 +73,7 @@
   <img class="drawer-logo" src="icons/logo.png" alt="Sueño y Envido">
   <ul class="menu">
     <li><button data-action="history"><span class="menu-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Repasar jugadas</button></li>
+    <li><button data-action="var"><span class="menu-ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 9l4 2-4 2z"/><path d="M8 21h8"/></svg></span>VAR · ver rondas</button></li>
     <li><button data-action="mode"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></span><span id="modeMenuLabel">Jugar a 15</span></button></li>
     <li><button data-action="names"><span class="menu-ico"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span>Editar nombres</button></li>
     <li><button data-action="settings"><span class="menu-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span>Ajustes</button></li>
