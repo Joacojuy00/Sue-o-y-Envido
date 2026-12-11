@@ -1,14 +1,16 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const STORE_KEY = 'sye-state-v1';
+  const ROUND_GAP = 60000;
 
   const defaults = () => ({
     names: ['Nosotros', 'Ellos'],
     target: 30,
     score: [0, 0],
     history: [],
+    startedAt: Date.now(),
     wins: [0, 0],
     finished: null,
     settings: { vibrate: true, sound: false, awake: true, tapBoard: true },
@@ -153,6 +155,7 @@
     $('#modeMenuLabel').textContent = state.target === 30 ? 'Jugar a 15' : 'Jugar a 30';
     $('#undoBtn').disabled = state.history.length === 0;
     $('#winsLabel').textContent = `Partidas ${state.wins[0]} – ${state.wins[1]}`;
+    renderRound();
     $('#versionLabel').textContent = `v${VERSION}`;
     sizeBoards();
   }
@@ -220,6 +223,7 @@
     if (!skipConfirm && state.finished === null && state.history.length && !confirmSheet()) return;
     state.score = [0, 0];
     state.history = [];
+    state.startedAt = Date.now();
     state.finished = null;
     save(); render(); closeSheet();
     toast('Nueva partida. ¡Suerte!');
@@ -242,6 +246,7 @@
       state.target = t;
       state.score = state.score.map((s) => Math.min(s, t));
       state.history = [];
+      state.startedAt = Date.now();
       state.finished = null;
       save(); render(); closeSheet(); closeDrawer();
       toast(`Ahora se juega a ${t}`);
@@ -292,6 +297,99 @@
     openSheet('Repasar jugadas', html);
     $$('[data-goto]').forEach((b) => b.onclick = () => { goTo(+b.dataset.goto); openHistory(); toast('Tanteador corregido'); });
     const u = $('#histUndo'); if (u) u.onclick = () => { undo(); openHistory(); };
+  }
+
+  function fmtClock(ms) { return new Date(ms).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); }
+
+  function fmtDur(ms) {
+    const t = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+  }
+
+  function rounds() {
+    const h = state.history, out = [];
+    let start = state.startedAt || (h[0] ? h[0].at : Date.now());
+    let cur = null;
+    h.forEach((e, i) => {
+      if (cur && e.at - cur.end > ROUND_GAP) { out.push(cur); start = cur.end + ROUND_GAP; cur = null; }
+      if (!cur) cur = { start: Math.min(start, e.at), end: e.at, from: i, to: i, pts: [0, 0], s: e.s };
+      cur.end = e.at; cur.to = i; cur.pts[e.t] += e.d; cur.s = e.s;
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function roundStatus() {
+    const r = rounds(), last = r[r.length - 1], now = Date.now();
+    if (state.finished !== null) return { kind: 'done', n: r.length, r };
+    if (last && now - last.end <= ROUND_GAP) return { kind: 'closing', n: r.length, left: ROUND_GAP - (now - last.end), r };
+    const since = last ? last.end + ROUND_GAP : (state.startedAt || now);
+    return { kind: 'live', n: r.length + 1, elapsed: now - since, r };
+  }
+
+  const secs = (ms) => `0:${String(Math.ceil(ms / 1000)).padStart(2, '0')}`;
+
+  let lastRoundCount = null;
+  function renderRound() {
+    const st = roundStatus();
+    const el = $('#roundLabel');
+    el.classList.toggle('closing', st.kind === 'closing');
+    el.textContent = st.kind === 'done' ? `${st.n} ${st.n === 1 ? 'ronda' : 'rondas'}`
+      : st.kind === 'closing' ? `Ronda ${st.n} · cierra ${secs(st.left)}`
+      : `Ronda ${st.n} · ${fmtDur(st.elapsed)}`;
+    const closed = st.kind === 'closing' ? st.n - 1 : st.r.length;
+    if (lastRoundCount !== null && closed > lastRoundCount && st.kind === 'live' && $('#start').hidden) toast(`Ronda ${closed} cerrada`);
+    lastRoundCount = closed;
+    const live = $('#varLive');
+    if (live) {
+      if (+live.dataset.n !== st.n || live.dataset.kind !== st.kind) openVar();
+      else if (st.kind !== 'done') $('.var-clock', live).textContent = st.kind === 'closing' ? secs(st.left) : fmtDur(st.elapsed);
+    }
+  }
+
+  function ptsChip(t, d) {
+    const cls = d < 0 ? 'neg' : d === 0 ? 'zero' : '';
+    return `<span class="${cls}">${esc(state.names[t])} ${d > 0 ? '+' : ''}${d}</span>`;
+  }
+
+  function openVar() {
+    const st = roundStatus(), list = st.r, h = state.history;
+    const live = (cls, title, sub, clock) => `<div class="var-live${cls}" id="varLive" data-n="${st.n}" data-kind="${st.kind}"><span><b>${title}</b><small>${sub}</small></span><span class="var-clock">${clock}</span></div>`;
+    let html;
+    if (st.kind === 'done') html = live('', 'Partida terminada', `${st.n} ${st.n === 1 ? 'ronda' : 'rondas'} en total`, list.length ? fmtDur(list[list.length - 1].end - list[0].start) : '0:00');
+    else if (st.kind === 'closing') html = live(' closing', `Cerrando la ronda ${st.n}`, 'Si no anotan nada más, se cierra sola.', secs(st.left));
+    else html = live('', `Ronda ${st.n} en juego`, 'Se cierra 1 minuto después de anotar los puntos.', fmtDur(st.elapsed));
+    if (!list.length) {
+      html += '<p class="hist-empty">Todavía no hay rondas. Cuando anoten los primeros puntos, la ronda aparece acá.</p>';
+    } else {
+      const done = st.kind === 'closing' ? list.slice(0, -1) : list;
+      if (done.length) {
+        const avg = done.reduce((a, r) => a + (r.end - r.start), 0) / done.length;
+        html += `<p class="var-sum">${done.length} ${done.length === 1 ? 'ronda cerrada' : 'rondas cerradas'} · promedio ${fmtDur(avg)} por ronda</p>`;
+      }
+      html += '<ul class="var-list">';
+      for (let i = list.length - 1; i >= 0; i--) {
+        const r = list[i], isLast = i === list.length - 1;
+        let plays = '';
+        for (let j = r.from; j <= r.to; j++) plays += `<li>${h[j].d > 0 ? '+' : ''}${h[j].d} ${esc(state.names[h[j].t])} · ${fmtClock(h[j].at)}</li>`;
+        const n = r.to - r.from + 1;
+        html += `<li class="${isLast && st.kind === 'closing' ? 'now' : ''}">
+          <div class="var-head"><b>Ronda ${i + 1}</b><span class="var-time">${fmtTime(r.start)} a ${fmtTime(r.end)} · ${fmtDur(r.end - r.start)}</span></div>
+          <div class="var-pts">${ptsChip(0, r.pts[0])}${ptsChip(1, r.pts[1])}</div>
+          <div class="var-foot"><span>Quedó ${r.s[0]} a ${r.s[1]}</span>${isLast ? '' : `<button class="goto" data-var-goto="${r.to}">Volver acá</button>`}</div>
+          <details data-round="${i}"><summary>${n} ${n === 1 ? 'anotación' : 'anotaciones'}</summary><ol>${plays}</ol></details>
+        </li>`;
+      }
+      html += '</ul>';
+    }
+    const body = $('#sheetBody');
+    const wasOpen = $('#varLive') ? $$('details[open]', body).map((d) => d.dataset.round) : [];
+    const scroll = $('#varLive') ? body.scrollTop : 0;
+    openSheet('VAR · rondas', html);
+    wasOpen.forEach((k) => { const d = $(`details[data-round="${k}"]`, body); if (d) d.open = true; });
+    body.scrollTop = scroll;
+    $$('[data-var-goto]', body).forEach((b) => b.onclick = () => { goTo(+b.dataset.varGoto); openVar(); toast('Tanteador corregido'); });
   }
 
   function openNames() {
@@ -414,10 +512,16 @@
     </ul>`;
 
   const NEWS = `
-    <h3>v1.4.0 · REAL</h3>
+    <h3>v1.5.0 · REAL</h3>
     <ul>
       <li>Conocé a <b>REAL</b>, el asistente con inteligencia artificial que responde tus dudas del truco según el reglamento de la app. Está en el menú y en la pantalla de inicio.</li>
       <li>Necesita internet; el anotador sigue funcionando sin conexión.</li>
+    </ul>
+    <h3>v1.4.0 · VAR</h3>
+    <ul>
+      <li>La partida se separa sola en rondas: una ronda se cierra 1 minuto después de la última anotación.</li>
+      <li>Abajo, en el centro, ves la ronda en juego y cuánto lleva. Tocalo para abrir el <b>VAR</b>.</li>
+      <li>El VAR muestra cada ronda con su horario, cuánto duró, los puntos de cada equipo y cada anotación. También podés dejar el tanteador como estaba al final de una ronda.</li>
     </ul>
     <h3>v1.3.0 · más prolija</h3>
     <ul>
@@ -461,6 +565,7 @@
     state.target = t;
     state.score = [0, 0];
     state.history = [];
+    state.startedAt = Date.now();
     state.finished = null;
     save(); hideStart(); render();
     toast(t === 30 ? 'A 30: malas y buenas. ¡Suerte!' : 'A 15. ¡Suerte!');
@@ -589,6 +694,7 @@
       $('.team-name', sec).addEventListener('click', openNames);
     });
     $('#undoBtn').onclick = undo;
+    $('#varBtn').onclick = openVar;
     $('#newGameBtn').onclick = showStart;
     $$('[data-start]').forEach((b) => b.onclick = () => startGame(+b.dataset.start));
     $('#startResume').onclick = hideStart;
@@ -611,6 +717,7 @@
       closeDrawer();
       ({
         history: openHistory,
+        var: openVar,
         names: openNames,
         settings: openSettings,
         rules: openBook,
@@ -630,6 +737,7 @@
     window.addEventListener('resize', sizeBoards);
     if ('ResizeObserver' in window) { const boardObserver = new ResizeObserver(() => sizeBoards()); boardObserver.observe($('#table')); }
     document.addEventListener('visibilitychange', applyWakeLock);
+    setInterval(renderRound, 1000);
     document.addEventListener('pointerdown', applyWakeLock, { once: true });
   }
 

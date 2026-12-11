@@ -1,4 +1,4 @@
-const CACHE = 'sye-v1.4.0';
+const CACHE = 'sye-v1.5.0';
 const FILES = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/reglamento.js', 'manifest.webmanifest',
   'icons/logo.png', 'icons/favicon-64.png', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
